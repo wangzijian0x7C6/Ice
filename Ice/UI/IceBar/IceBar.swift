@@ -67,8 +67,8 @@ final class IceBarPanel: NSPanel {
                         // Only continue if the menu bar is automatically hidden, as Ice
                         // can't currently display its menu bar items.
                         appState.menuBarManager.isMenuBarHiddenBySystemUserDefaults,
-                        let info = window.flatMap({
-                            guard let windowID = CGWindowID(exactly: $0.windowNumber) else {
+                        let info = window.flatMap({ window -> WindowInfo? in
+                            guard let windowID = CGWindowID(exactly: window.windowNumber) else {
                                 return nil
                             }
                             return WindowInfo(windowID: windowID)
