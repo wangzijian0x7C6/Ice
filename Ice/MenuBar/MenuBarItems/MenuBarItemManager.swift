@@ -374,6 +374,17 @@ extension MenuBarItemManager {
                 return item
             }
 
+            // On macOS 26, status item windows are hosted by a system process, so
+            // their namespace no longer matches Ice's bundle identifier. Their
+            // autosave titles remain stable and unique (SItem/HItem/AHItem).
+            if let item = allSpaceItems.first(where: {
+                $0.title == info.title && !claimedControlItemWindowIDs.contains($0.windowID)
+            }) {
+                claimedControlItemWindowIDs.insert(item.windowID)
+                items.removeAll { $0.windowID == item.windowID }
+                return item
+            }
+
             guard
                 let controlFrame = appState?.menuBarManager.section(withName: sectionName)?.controlItem.windowFrame,
                 let item = allSpaceItems
