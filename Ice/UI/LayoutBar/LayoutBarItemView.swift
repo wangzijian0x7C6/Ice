@@ -123,12 +123,24 @@ final class LayoutBarItemView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         if !isDraggingPlaceholder {
+            let context = NSGraphicsContext.current
+            context?.saveGraphicsState()
+
+            let contrastShadow = NSShadow()
+            contrastShadow.shadowBlurRadius = 2
+            contrastShadow.shadowColor = NSColor.black.withAlphaComponent(0.65)
+            contrastShadow.shadowOffset = .zero
+            contrastShadow.set()
+
             image?.draw(
                 in: bounds,
                 from: .zero,
                 operation: .sourceOver,
                 fraction: isEnabled ? 1.0 : 0.67
             )
+
+            context?.restoreGraphicsState()
+
             if Bridging.responsivity(for: item.ownerPID) == .unresponsive {
                 let warningImage = NSImage.warning
                 let width: CGFloat = 15
