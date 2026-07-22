@@ -158,20 +158,14 @@ final class IceBarPanel: NSPanel {
 
     func show(section: MenuBarSection.Name, on screen: NSScreen) async {
         guard let appState else {
-            Logger.iceBar.warning("[DEBUG-ICEBAR-26] show aborted: appState is nil")
             return
         }
-
-        Logger.iceBar.info("[DEBUG-ICEBAR-26] show requested section=\(section.logString) screen=\(NSStringFromRect(screen.frame))")
 
         // Important that we set the navigation state and current section before updating the cache.
         appState.navigationState.isIceBarPresented = true
         currentSection = section
 
         await appState.itemManager.cacheItemsIfNeeded()
-
-        let itemCount = appState.itemManager.itemCache.managedItems(for: section).count
-        Logger.iceBar.info("[DEBUG-ICEBAR-26] cache ready items=\(itemCount) screenCapture=\(ScreenCapture.cachedCheckPermissions())")
 
         if ScreenCapture.cachedCheckPermissions() {
             await appState.imageCache.updateCache()
@@ -190,26 +184,14 @@ final class IceBarPanel: NSPanel {
         colorManager.updateAllProperties(with: frame, screen: screen)
 
         orderFrontRegardless()
-        Logger.iceBar.info("[DEBUG-ICEBAR-26] ordered front frame=\(NSStringFromRect(frame)) visible=\(isVisible)")
-
-        Task { @MainActor [weak self] in
-            await Task.yield()
-            guard let self else { return }
-            Logger.iceBar.info("[DEBUG-ICEBAR-26] next turn frame=\(NSStringFromRect(frame)) visible=\(isVisible)")
-        }
     }
 
     override func close() {
-        Logger.iceBar.info("[DEBUG-ICEBAR-26] close frame=\(NSStringFromRect(frame)) visible=\(isVisible)")
         super.close()
         contentView = nil
         currentSection = nil
         appState?.navigationState.isIceBarPresented = false
     }
-}
-
-private extension Logger {
-    static let iceBar = Logger(category: "IceBar")
 }
 
 // MARK: - IceBarHostingView
@@ -407,7 +389,7 @@ private struct IceBarItemView: View {
 
     private var image: NSImage? {
         guard
-            let image = imageCache.images[item.info],
+            let image = imageCache.images[item.windowID],
             let screen = imageCache.screen
         else {
             return nil

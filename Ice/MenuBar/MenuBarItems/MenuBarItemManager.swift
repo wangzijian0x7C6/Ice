@@ -337,21 +337,6 @@ extension MenuBarItemManager {
         let allSpaceItems = MenuBarItem.getMenuBarItems(onScreenOnly: false, activeSpaceOnly: false)
         var claimedControlItemWindowIDs = Set<CGWindowID>()
 
-        Logger.itemManager.info("[DEBUG-ICEBAR-26] active items=\(items.count) all-space items=\(allSpaceItems.count) pid=\(getpid())")
-        for section in appState?.menuBarManager.sections ?? [] {
-            let windowNumber = section.controlItem.window?.windowNumber ?? -1
-            let frame = section.controlItem.windowFrame.map(NSStringFromRect) ?? "nil"
-            Logger.itemManager.info(
-                "[DEBUG-ICEBAR-26] \(section.name.logString) NS window=\(windowNumber) frame=\(frame)"
-            )
-        }
-        for item in allSpaceItems {
-            let title = item.title ?? "nil"
-            Logger.itemManager.info(
-                "[DEBUG-ICEBAR-26] CG window=\(item.windowID) pid=\(item.ownerPID) layer=\(item.window.layer) title=\(title) frame=\(NSStringFromRect(item.frame))"
-            )
-        }
-
         func takeControlItem(
             matching info: MenuBarItemInfo,
             for sectionName: MenuBarSection.Name
