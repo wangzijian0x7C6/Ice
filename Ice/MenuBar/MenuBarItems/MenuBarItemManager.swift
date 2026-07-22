@@ -334,9 +334,54 @@ extension MenuBarItemManager {
         }
 
         var items = MenuBarItem.getMenuBarItems(onScreenOnly: false, activeSpaceOnly: true)
+        let allSpaceItems = MenuBarItem.getMenuBarItems(onScreenOnly: false, activeSpaceOnly: false)
+        var claimedControlItemWindowIDs = Set<CGWindowID>()
 
-        let hiddenControlItem = items.firstIndex(matching: .hiddenControlItem).map { items.remove(at: $0) }
-        let alwaysHiddenControlItem = items.firstIndex(matching: .alwaysHiddenControlItem).map { items.remove(at: $0) }
+        func takeControlItem(
+            matching info: MenuBarItemInfo,
+            for sectionName: MenuBarSection.Name
+        ) -> MenuBarItem? {
+            if let index = items.firstIndex(matching: info) {
+                let item = items.remove(at: index)
+                claimedControlItemWindowIDs.insert(item.windowID)
+                return item
+            }
+
+            // macOS 26 can expose NSStatusBarWindow.windowNumber as a value outside
+            // CGWindowID's range. In that case, the active-space list may omit Ice's
+            // untitled divider windows. Search the unfiltered list first by metadata,
+            // then correlate Ice-owned windows by their horizontal position.
+            if let item = allSpaceItems.first(where: {
+                $0.info == info && !claimedControlItemWindowIDs.contains($0.windowID)
+            }) {
+                claimedControlItemWindowIDs.insert(item.windowID)
+                items.removeAll { $0.windowID == item.windowID }
+                return item
+            }
+
+            guard
+                let controlFrame = appState?.menuBarManager.section(withName: sectionName)?.controlItem.windowFrame,
+                let item = allSpaceItems
+                    .filter({
+                        $0.ownerPID == getpid() &&
+                        !claimedControlItemWindowIDs.contains($0.windowID)
+                    })
+                    .min(by: {
+                        abs($0.frame.midX - controlFrame.midX) < abs($1.frame.midX - controlFrame.midX)
+                    }),
+                abs(item.frame.midX - controlFrame.midX) <= 2
+            else {
+                return nil
+            }
+
+            claimedControlItemWindowIDs.insert(item.windowID)
+            items.removeAll { $0.windowID == item.windowID }
+            Logger.itemManager.info("Matched \(sectionName.logString) control item by window position")
+            return item
+        }
+
+        let hiddenControlItem = takeControlItem(matching: .hiddenControlItem, for: .hidden)
+        let alwaysHiddenControlItem = takeControlItem(matching: .alwaysHiddenControlItem, for: .alwaysHidden)
 
         guard let hiddenControlItem else {
             Logger.itemManager.warning("Missing control item for hidden section")
