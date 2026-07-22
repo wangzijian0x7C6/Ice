@@ -1,0 +1,36 @@
+name: Build macOS 26 Search fix
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/macos26-search-names
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Ice
+        run: |
+          xcodebuild \
+            -project Ice.xcodeproj \
+            -scheme Ice \
+            -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/IceDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package application
+        run: |
+          APP_PATH="$RUNNER_TEMP/IceDerivedData/Build/Products/Release/Ice.app"
+          codesign --force --deep --sign - "$APP_PATH"
+          ditto -c -k --keepParent "$APP_PATH" "$RUNNER_TEMP/Ice-macOS26-search-fix.zip"
+
+      - name: Upload application
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ice-macOS26-search-fix
+          path: ${{ runner.temp }}/Ice-macOS26-search-fix.zip
+          if-no-files-found: error

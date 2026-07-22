@@ -88,6 +88,14 @@ final class MenuBarItemManager: ObservableObject {
         }
         return timestamp.duration(to: .now) <= duration
     }
+
+    /// Refreshes the item cache once the system has settled after a move.
+    func refreshCacheAfterMove() async {
+        while lastMoveOperationOccurred(within: .seconds(1)) {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await cacheItemsRegardless()
+    }
 }
 
 // MARK: - Item Cache
