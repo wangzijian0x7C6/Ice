@@ -162,7 +162,7 @@ final class IceBarPanel: NSPanel {
             return
         }
 
-        Logger.iceBar.notice("[DEBUG-ICEBAR-26] show requested section=\(section.logString, privacy: .public) screen=\(NSStringFromRect(screen.frame), privacy: .public)")
+        Logger.iceBar.info("[DEBUG-ICEBAR-26] show requested section=\(section.logString) screen=\(NSStringFromRect(screen.frame))")
 
         // Important that we set the navigation state and current section before updating the cache.
         appState.navigationState.isIceBarPresented = true
@@ -171,7 +171,7 @@ final class IceBarPanel: NSPanel {
         await appState.itemManager.cacheItemsIfNeeded()
 
         let itemCount = appState.itemManager.itemCache.managedItems(for: section).count
-        Logger.iceBar.notice("[DEBUG-ICEBAR-26] cache ready items=\(itemCount) screenCapture=\(ScreenCapture.cachedCheckPermissions())")
+        Logger.iceBar.info("[DEBUG-ICEBAR-26] cache ready items=\(itemCount) screenCapture=\(ScreenCapture.cachedCheckPermissions())")
 
         if ScreenCapture.cachedCheckPermissions() {
             await appState.imageCache.updateCache()
@@ -190,17 +190,17 @@ final class IceBarPanel: NSPanel {
         colorManager.updateAllProperties(with: frame, screen: screen)
 
         orderFrontRegardless()
-        Logger.iceBar.notice("[DEBUG-ICEBAR-26] ordered front frame=\(NSStringFromRect(frame), privacy: .public) visible=\(isVisible)")
+        Logger.iceBar.info("[DEBUG-ICEBAR-26] ordered front frame=\(NSStringFromRect(frame)) visible=\(isVisible)")
 
         Task { @MainActor [weak self] in
             await Task.yield()
             guard let self else { return }
-            Logger.iceBar.notice("[DEBUG-ICEBAR-26] next turn frame=\(NSStringFromRect(frame), privacy: .public) visible=\(isVisible)")
+            Logger.iceBar.info("[DEBUG-ICEBAR-26] next turn frame=\(NSStringFromRect(frame)) visible=\(isVisible)")
         }
     }
 
     override func close() {
-        Logger.iceBar.notice("[DEBUG-ICEBAR-26] close frame=\(NSStringFromRect(frame), privacy: .public) visible=\(isVisible)")
+        Logger.iceBar.info("[DEBUG-ICEBAR-26] close frame=\(NSStringFromRect(frame)) visible=\(isVisible)")
         super.close()
         contentView = nil
         currentSection = nil
