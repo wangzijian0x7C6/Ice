@@ -345,10 +345,10 @@ extension MenuBarItemManager {
                 "[DEBUG-ICEBAR-26] \(section.name.logString) NS window=\(windowNumber) frame=\(frame)"
             )
         }
-        for item in allSpaceItems where item.ownerPID == getpid() {
+        for item in allSpaceItems {
             let title = item.title ?? "nil"
             Logger.itemManager.info(
-                "[DEBUG-ICEBAR-26] owned CG window=\(item.windowID) layer=\(item.window.layer) title=\(title) frame=\(NSStringFromRect(item.frame))"
+                "[DEBUG-ICEBAR-26] CG window=\(item.windowID) pid=\(item.ownerPID) layer=\(item.window.layer) title=\(title) frame=\(NSStringFromRect(item.frame))"
             )
         }
 
