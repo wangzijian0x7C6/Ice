@@ -395,7 +395,6 @@ private struct MenuBarSearchContentView: View {
     }
 
     private func move(item: MenuBarItem, from section: MenuBarSection.Name) {
-        closePanel()
         Task {
             try await Task.sleep(for: .milliseconds(25))
 
@@ -414,7 +413,7 @@ private struct MenuBarSearchContentView: View {
 
                 try await itemManager.move(item: item, to: destination)
                 itemManager.removeTemporarilyShownItemFromCache(with: item.tag)
-                await itemManager.cacheItemsRegardless()
+                await itemManager.refreshCacheAfterMove()
             } catch {
                 Logger.default.error("Error moving search item: \(error, privacy: .public)")
                 NSAlert(error: error).runModal()

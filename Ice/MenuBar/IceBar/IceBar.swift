@@ -380,7 +380,8 @@ private struct IceBarContentView: View {
                             itemManager: itemManager,
                             menuBarManager: menuBarManager,
                             item: item,
-                            section: section
+                            section: section,
+                            moveAction: moveItem
                         )
                     }
                 }
@@ -390,6 +391,34 @@ private struct IceBarContentView: View {
             .scrollIndicatorsFlash(trigger: scrollIndicatorsFlashTrigger)
             .task {
                 scrollIndicatorsFlashTrigger += 1
+            }
+        }
+    }
+
+    private func moveItem(
+        sourceWindowID: CGWindowID,
+        relativeTo targetItem: MenuBarItem,
+        placeOnLeft: Bool
+    ) {
+        guard
+            sourceWindowID != targetItem.windowID,
+            let sourceItem = items.first(where: { $0.windowID == sourceWindowID })
+        else {
+            return
+        }
+
+        let destination: MenuBarItemManager.MoveDestination = placeOnLeft
+            ? .leftOfItem(targetItem)
+            : .rightOfItem(targetItem)
+
+        Task {
+            do {
+                try await itemManager.move(item: sourceItem, to: destination)
+                itemManager.removeTemporarilyShownItemFromCache(with: sourceItem.tag)
+                await itemManager.refreshCacheAfterMove()
+            } catch {
+                Logger.default.error("Error moving Ice Bar item: \(error, privacy: .public)")
+                NSAlert(error: error).runModal()
             }
         }
     }
@@ -404,6 +433,7 @@ private struct IceBarItemView: View {
 
     let item: MenuBarItem
     let section: MenuBarSection.Name
+    let moveAction: (CGWindowID, MenuBarItem, Bool) -> Void
 
     private var leftClickAction: () -> Void {
         return { [weak itemManager, weak menuBarManager] in
@@ -453,8 +483,10 @@ private struct IceBarItemView: View {
                 .overlay {
                     IceBarItemClickView(
                         item: item,
+                        image: image,
                         leftClickAction: leftClickAction,
-                        rightClickAction: rightClickAction
+                        rightClickAction: rightClickAction,
+                        moveAction: moveAction
                     )
                 }
                 .accessibilityLabel(item.displayName)
@@ -467,28 +499,47 @@ private struct IceBarItemView: View {
 // MARK: - IceBarItemClickView
 
 private struct IceBarItemClickView: NSViewRepresentable {
-    private final class Represented: NSView {
+    private static let pasteboardType = NSPasteboard.PasteboardType(
+        "com.jordanbaird.Ice.ice-bar-item"
+    )
+
+    private final class Represented: NSView, NSDraggingSource {
         let item: MenuBarItem
 
-        let leftClickAction: () -> Void
-        let rightClickAction: () -> Void
+        var image: NSImage
+        var leftClickAction: () -> Void
+        var rightClickAction: () -> Void
+        var moveAction: (CGWindowID, MenuBarItem, Bool) -> Void
 
         private var lastLeftMouseDownDate = Date.now
         private var lastRightMouseDownDate = Date.now
 
         private var lastLeftMouseDownLocation = CGPoint.zero
         private var lastRightMouseDownLocation = CGPoint.zero
+        private var hasStartedDragging = false
+
+        private let dropIndicator = CALayer()
 
         init(
             item: MenuBarItem,
+            image: NSImage,
             leftClickAction: @escaping () -> Void,
-            rightClickAction: @escaping () -> Void
+            rightClickAction: @escaping () -> Void,
+            moveAction: @escaping (CGWindowID, MenuBarItem, Bool) -> Void
         ) {
             self.item = item
+            self.image = image
             self.leftClickAction = leftClickAction
             self.rightClickAction = rightClickAction
+            self.moveAction = moveAction
             super.init(frame: .zero)
             self.toolTip = item.displayName
+            self.wantsLayer = true
+            dropIndicator.backgroundColor = NSColor.controlAccentColor.cgColor
+            dropIndicator.cornerRadius = 1.5
+            dropIndicator.isHidden = true
+            layer?.addSublayer(dropIndicator)
+            registerForDraggedTypes([IceBarItemClickView.pasteboardType])
         }
 
         @available(*, unavailable)
@@ -498,8 +549,31 @@ private struct IceBarItemClickView: NSViewRepresentable {
 
         override func mouseDown(with event: NSEvent) {
             super.mouseDown(with: event)
+            hasStartedDragging = false
             lastLeftMouseDownDate = .now
             lastLeftMouseDownLocation = NSEvent.mouseLocation
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            super.mouseDragged(with: event)
+            guard
+                item.isMovable,
+                !hasStartedDragging,
+                lastLeftMouseDownLocation.distance(to: NSEvent.mouseLocation) >= 5
+            else {
+                return
+            }
+
+            let pasteboardItem = NSPasteboardItem()
+            pasteboardItem.setString(
+                String(item.windowID),
+                forType: IceBarItemClickView.pasteboardType
+            )
+
+            let draggingItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
+            draggingItem.setDraggingFrame(bounds, contents: image)
+            hasStartedDragging = true
+            beginDraggingSession(with: [draggingItem], event: event, source: self)
         }
 
         override func rightMouseDown(with event: NSEvent) {
@@ -510,6 +584,10 @@ private struct IceBarItemClickView: NSViewRepresentable {
 
         override func mouseUp(with event: NSEvent) {
             super.mouseUp(with: event)
+            guard !hasStartedDragging else {
+                hasStartedDragging = false
+                return
+            }
             guard
                 Date.now.timeIntervalSince(lastLeftMouseDownDate) < 0.5,
                 lastLeftMouseDownLocation.distance(to: NSEvent.mouseLocation) < 5
@@ -529,20 +607,100 @@ private struct IceBarItemClickView: NSViewRepresentable {
             }
             rightClickAction()
         }
+
+        override func layout() {
+            super.layout()
+            if !dropIndicator.isHidden {
+                updateDropIndicator(at: dropIndicator.frame.midX)
+            }
+        }
+
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+            updateDropIndicator(for: sender)
+            return .move
+        }
+
+        override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+            updateDropIndicator(for: sender)
+            return .move
+        }
+
+        override func draggingExited(_ sender: NSDraggingInfo?) {
+            dropIndicator.isHidden = true
+        }
+
+        override func draggingEnded(_ sender: NSDraggingInfo) {
+            hasStartedDragging = false
+            dropIndicator.isHidden = true
+        }
+
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            defer { dropIndicator.isHidden = true }
+
+            guard
+                let value = sender.draggingPasteboard.string(
+                    forType: IceBarItemClickView.pasteboardType
+                ),
+                let sourceWindowID = CGWindowID(value),
+                sourceWindowID != item.windowID
+            else {
+                return false
+            }
+
+            let location = convert(sender.draggingLocation, from: nil)
+            moveAction(sourceWindowID, item, location.x < bounds.midX)
+            return true
+        }
+
+        func draggingSession(
+            _ session: NSDraggingSession,
+            sourceOperationMaskFor context: NSDraggingContext
+        ) -> NSDragOperation {
+            .move
+        }
+
+        private func updateDropIndicator(for sender: NSDraggingInfo) {
+            let location = convert(sender.draggingLocation, from: nil)
+            updateDropIndicator(at: location.x)
+        }
+
+        private func updateDropIndicator(at x: CGFloat) {
+            let width: CGFloat = 3
+            let originX = x < bounds.midX ? bounds.minX : bounds.maxX - width
+            dropIndicator.frame = CGRect(
+                x: originX,
+                y: bounds.minY + 2,
+                width: width,
+                height: max(0, bounds.height - 4)
+            )
+            dropIndicator.isHidden = false
+        }
     }
 
     let item: MenuBarItem
+    let image: NSImage
 
     let leftClickAction: () -> Void
     let rightClickAction: () -> Void
+    let moveAction: (CGWindowID, MenuBarItem, Bool) -> Void
 
     func makeNSView(context: Context) -> NSView {
         Represented(
             item: item,
+            image: image,
             leftClickAction: leftClickAction,
-            rightClickAction: rightClickAction
+            rightClickAction: rightClickAction,
+            moveAction: moveAction
         )
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) { }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        guard let represented = nsView as? Represented else {
+            return
+        }
+        represented.image = image
+        represented.leftClickAction = leftClickAction
+        represented.rightClickAction = rightClickAction
+        represented.moveAction = moveAction
+    }
 }
