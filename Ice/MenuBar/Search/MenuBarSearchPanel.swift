@@ -280,6 +280,15 @@ private struct MenuBarSearchContentView: View {
                 let selection = model.selection,
                 let item = menuBarItem(for: selection)
             {
+                if
+                    item.isMovable,
+                    let section = itemManager.itemCache.address(for: item.tag)?.section
+                {
+                    MoveSectionButton(section: section) {
+                        move(item: item, from: section)
+                    }
+                }
+
                 ShowItemButton(item: item) {
                     performAction(for: item)
                 }
@@ -384,6 +393,45 @@ private struct MenuBarSearchContentView: View {
             }
         }
     }
+
+    private func move(item: MenuBarItem, from section: MenuBarSection.Name) {
+        closePanel()
+        Task {
+            try await Task.sleep(for: .milliseconds(25))
+
+            do {
+                let items = await MenuBarItem.getMenuBarItems(option: .activeSpace)
+                guard let hiddenControlItem = items.first(matching: .hiddenControlItem) else {
+                    throw MenuBarSearchMoveError.missingHiddenControlItem
+                }
+
+                let destination: MenuBarItemManager.MoveDestination = switch section {
+                case .visible:
+                    .leftOfItem(hiddenControlItem)
+                case .hidden, .alwaysHidden:
+                    .rightOfItem(hiddenControlItem)
+                }
+
+                try await itemManager.move(item: item, to: destination)
+                itemManager.removeTemporarilyShownItemFromCache(with: item.tag)
+                await itemManager.cacheItemsRegardless()
+            } catch {
+                Logger.default.error("Error moving search item: \(error, privacy: .public)")
+                NSAlert(error: error).runModal()
+            }
+        }
+    }
+}
+
+private enum MenuBarSearchMoveError: LocalizedError {
+    case missingHiddenControlItem
+
+    var errorDescription: String? {
+        switch self {
+        case .missingHiddenControlItem:
+            "Unable to find the boundary between visible and hidden items."
+        }
+    }
 }
 
 private struct SettingsButton: View {
@@ -434,6 +482,33 @@ private struct ShowItemButton: View {
                     }
             }
         }
+    }
+}
+
+private struct MoveSectionButton: View {
+    let section: MenuBarSection.Name
+    let action: () -> Void
+
+    private var destinationName: String {
+        switch section {
+        case .visible: "Hidden"
+        case .hidden, .alwaysHidden: "Visible"
+        }
+    }
+
+    private var symbolName: String {
+        switch section {
+        case .visible: "eye.slash"
+        case .hidden, .alwaysHidden: "eye"
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label("Move to \(destinationName)", systemImage: symbolName)
+                .padding(.horizontal, 5)
+        }
+        .help("Move this item to the \(destinationName.lowercased()) section")
     }
 }
 
